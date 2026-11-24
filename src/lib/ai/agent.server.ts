@@ -346,7 +346,7 @@ async function callGateway(messages: ChatMessage[]): Promise<GatewayResult> {
   return { kind: "retryable", message: "Falha temporária na geração" };
 }
 
-async function handoff(
+export async function handoff(
   companyId: string,
   conversationId: string,
   reason: string,

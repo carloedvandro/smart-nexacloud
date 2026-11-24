@@ -101,6 +101,10 @@ async function runTick(
   // automaticamente no próximo tick sem perder o áudio do lead.
   const whatsappProcessed = await processPendingWhatsappEvents(12);
 
+  // Lead parou de responder a IA por 3 minutos: entra no rodízio.
+  const { handoffIdleAiConversations } = await import("@/lib/ai/idle-handoff.server");
+  await handoffIdleAiConversations().catch((e) => console.error("[ia] repasse por inatividade falhou", e));
+
   // Avisa no WhatsApp os consultores com oferta pendente ou repassada.
   const { notifyAllQueueOffers } = await import("@/lib/queue/bridge.server");
   await notifyAllQueueOffers();
