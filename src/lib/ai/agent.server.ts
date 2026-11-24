@@ -180,7 +180,7 @@ const GENERIC_COMPANY_WORDS = new Set([
  * Marcadores que identificam um consultor interno no nome do lead.
  * Ex.: empresa "APSP Corretora" -> "apsp"; empresa "Nexa Atende" -> "nexa", "atende", "na".
  */
-function companyMarkers(...names: (string | null | undefined)[]): string[] {
+export function companyMarkers(...names: (string | null | undefined)[]): string[] {
   const markers = new Set<string>();
   for (const raw of names) {
     const name = (raw ?? "").trim();
@@ -195,7 +195,7 @@ function companyMarkers(...names: (string | null | undefined)[]): string[] {
 }
 
 /** O administrador marca o consultor escrevendo o nome da empresa junto ao nome. */
-function isConsultantLead(leadName: string | null | undefined, markers: string[]): boolean {
+export function isConsultantLead(leadName: string | null | undefined, markers: string[]): boolean {
   const name = normalizeText((leadName ?? "").trim());
   if (!name) return false;
   const tokens = name.split(/[^a-z0-9]+/).filter(Boolean);

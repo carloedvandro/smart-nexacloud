@@ -23,15 +23,42 @@ export async function handoffIdleAiConversations(): Promise<number> {
   const now = Date.now();
   const { data: convs } = await supabaseAdmin
     .from("conversations")
-    .select("id, company_id, last_message_at")
+    .select("id, company_id, last_message_at, lead:leads(name, phone, whatsapp)")
     .eq("status", "AI_ACTIVE")
     .is("assigned_user_id", null)
     .lte("last_message_at", new Date(now - IDLE_HANDOFF_MS).toISOString())
     .gte("last_message_at", new Date(now - MAX_AGE_MS).toISOString())
     .limit(50);
-  const { handoff } = await import("./agent.server");
+  const { handoff, companyMarkers, isConsultantLead } = await import("./agent.server");
+  const digits = (v: string | null | undefined) => (v ?? "").replace(/\D/g, "");
+  const staffCache = new Map<string, { markers: string[]; phones: Set<string> }>();
+  async function staff(companyId: string) {
+    const hit = staffCache.get(companyId);
+    if (hit) return hit;
+    const [{ data: company }, { data: profiles }, { data: conns }] = await Promise.all([
+      supabaseAdmin.from("companies").select("name").eq("id", companyId).maybeSingle(),
+      supabaseAdmin.from("profiles").select("phone").eq("company_id", companyId),
+      supabaseAdmin.from("whatsapp_connections").select("phone_number").eq("company_id", companyId),
+    ]);
+    const value = {
+      markers: companyMarkers(company?.name),
+      phones: new Set(
+        [...(profiles ?? []).map((p) => digits(p.phone)), ...(conns ?? []).map((x) => digits(x.phone_number))]
+          .filter((d) => d.length >= 10),
+      ),
+    };
+    staffCache.set(companyId, value);
+    return value;
+  }
   let moved = 0;
   for (const c of convs ?? []) {
+    // Consultor interno (Cacá APSP, Ytech...) nunca vai para o rodízio.
+    const lead = c.lead as { name?: string | null; phone?: string | null; whatsapp?: string | null } | null;
+    const s = await staff(c.company_id);
+    const leadDigits = [digits(lead?.phone), (lead?.whatsapp ?? "").includes("@lid") ? "" : digits(lead?.whatsapp)]
+      .filter((d) => d.length >= 10);
+    if (isConsultantLead(lead?.name, s.markers) || leadDigits.some((d) => s.phones.has(d))) continue;
+
     const { data: last } = await supabaseAdmin
       .from("messages")
       .select("sender_type, created_at")
@@ -40,6 +67,24 @@ export async function handoffIdleAiConversations(): Promise<number> {
       .limit(1)
       .maybeSingle();
     if (!last || !shouldIdleHandoff(last.sender_type, last.created_at, now)) continue;
+    // Já passou pelo rodízio neste silêncio (ex.: rodízio esgotou e a IA retomou):
+    // não reenvia em loop; só volta a contar depois que o lead responder.
+    const { data: lastCustomer } = await supabaseAdmin
+      .from("messages")
+      .select("created_at")
+      .eq("conversation_id", c.id)
+      .eq("sender_type", "customer")
+      .order("created_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    let prior = supabaseAdmin
+      .from("ai_sessions")
+      .select("id", { count: "exact", head: true })
+      .eq("conversation_id", c.id)
+      .eq("status", "HANDOFF");
+    if (lastCustomer) prior = prior.gte("ended_at", lastCustomer.created_at);
+    const { count } = await prior;
+    if ((count ?? 0) > 0) continue;
     if (await handoff(c.company_id, c.id, "lead sem resposta há 3 minutos")) moved++;
   }
   return moved;

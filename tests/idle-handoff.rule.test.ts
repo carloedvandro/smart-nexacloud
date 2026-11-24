@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 vi.mock("@/integrations/supabase/client.server", () => ({ supabaseAdmin: {} }));
-import { shouldIdleHandoff } from "./idle-handoff.server";
+import { shouldIdleHandoff } from "../src/lib/ai/idle-handoff.server";
 
 const now = Date.parse("2026-11-24T19:00:00Z");
 const ago = (ms: number) => new Date(now - ms).toISOString();
