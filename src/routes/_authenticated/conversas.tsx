@@ -1,4 +1,5 @@
 import { StickerMedia } from "@/components/nexa/sticker-media";
+import { resolveStableMediaLinks, type MediaLinkCache } from "@/lib/whatsapp/stable-media-links";
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -90,6 +91,8 @@ export const Route = createFileRoute("/_authenticated/conversas")({
       },
       { property: "og:title", content: "Conversas — NexaAtende" },
       { property: "og:description", content: "Central de atendimento do NexaAtende." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { name: "robots", content: "noindex" },
     ],
   }),
@@ -408,19 +411,16 @@ function ConversationThread({
     return Array.from(new Set([...fromMessages, ...favorites.map((f) => f.path)]));
   }, [messages, favorites]);
   const fetchMediaUrls = useServerFn(getConversationMediaUrls);
+  const mediaCache = useRef<MediaLinkCache>({});
   const { data: freshMediaUrls, isFetching: mediaFetching } = useQuery({
     queryKey: ["media-urls", conversation.id, mediaPaths.join("|")],
     // Em blocos de 60 (limite do servidor), começando pelas mais recentes,
     // para que nenhuma mídia nova fique sem link em conversas longas.
-    queryFn: async () => {
-      const ordered = [...mediaPaths].reverse();
-      const chunks: string[][] = [];
-      for (let i = 0; i < ordered.length; i += 60) chunks.push(ordered.slice(i, i + 60));
-      const results = await Promise.all(
-        chunks.map((paths) => fetchMediaUrls({ data: { paths } }).catch(() => ({}))),
-      );
-      return Object.assign({}, ...results) as Record<string, string>;
-    },
+    queryFn: () => resolveStableMediaLinks(
+      [...mediaPaths].reverse(),
+      mediaCache.current,
+      (paths) => fetchMediaUrls({ data: { paths } }),
+    ),
     enabled: mediaPaths.length > 0,
     staleTime: 30 * 60_000,
     // Mídia ainda sem link (download pendente ou em recuperação): tenta de novo.
@@ -431,15 +431,7 @@ function ConversationThread({
     placeholderData: (previous) => previous,
   });
 
-  // Mantém os links já resolvidos em cache local: assim, quando chega uma nova
-  // mídia, as anteriores continuam visíveis (sem "piscar" a conversa inteira).
-  const mediaCache = useRef<Record<string, string>>({});
-  const mediaUrls = useMemo(() => {
-    if (freshMediaUrls) {
-      mediaCache.current = { ...mediaCache.current, ...freshMediaUrls };
-    }
-    return mediaCache.current;
-  }, [freshMediaUrls]);
+  const mediaUrls = freshMediaUrls ?? {};
 
   // Favoritos têm busca própria e rápida: não esperam as mídias desta
   // conversa (que podem estar sendo recuperadas da MEGA e demorar).

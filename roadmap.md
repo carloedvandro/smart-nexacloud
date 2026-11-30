@@ -1,2 +1,6 @@
 - [x] Conhecimento IA: importar PDF/Word/Excel/CSV/TXT
 - [x] Conhecimento IA: importar conteúdo a partir do link do site
+- [x] Monitoramento: impedir reinício de mídias durante recuperação
+- [x] Monitoramento: impedir resposta duplicada para consultores
+- [ ] Monitoramento: recuperar ordem histórica dos contatos (aguarda aprovação do plano)
+- [ ] Monitoramento: entrega parcial de anexos com retomada segura (aguarda aprovação do plano)

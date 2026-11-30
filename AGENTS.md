@@ -27,3 +27,8 @@
 
 - Never mark an instance LOGGED_OUT from a single "Instance not logged in" response; confirm via the live status endpoint first, retry sends once, and revive to CONNECTED when an inbound message arrives — MEGA returns that error transiently while the number is still connected.
 - Platform instance lists recover stale offline states through live MEGA confirmation; credential updates bypass prior status caches before recovery so saving a token never implies connectivity.
+
+## Media and webhook processing
+- Cache conversation media links per path for their 30-minute refresh window; retry only unresolved paths so recovery cannot restart valid players.
+- Immediate webhook ingestion only stores plain text and identifies collaborators; the persistent worker owns collaborator replies and media downloads to avoid duplicate side effects.
+- Run rule tests with the isolated Vitest config rather than the application Vite config so regression tests do not boot server plugins or send real messages.

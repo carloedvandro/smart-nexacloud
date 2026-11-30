@@ -114,8 +114,8 @@ function extractEventId(payload: Record<string, unknown>): string | null {
 }
 
 /**
- * Caminho rápido: texto, áudio, imagem e figurinha entram na conversa na hora.
- * Vídeo e documento continuam pela fila (download pesado poderia derrubar o webhook).
+ * Apenas texto entra imediatamente. O processador adia qualquer mídia para
+ * a fila persistente, que também é responsável pela IA e avisos a consultores.
  */
 function isInboundText(payload: Record<string, unknown>): boolean {
   const data = (payload["data"] as Record<string, unknown> | undefined) ?? payload;

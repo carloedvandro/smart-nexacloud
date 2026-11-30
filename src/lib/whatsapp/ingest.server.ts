@@ -335,6 +335,10 @@ export async function processWebhookEvent(input: {
   const fromMe = Boolean(pick(body, "key.fromMe") ?? pick(payload, "key.fromMe"));
   const detected = detectMessageType(body);
   const messageType = detected === "text" ? detectMessageType(payload) : detected;
+  // The fast path must not download media; the persistent worker owns it.
+  if (ingestOnly && messageType !== "text") {
+    return { status: "ignored", reason: "mídia pendente para o worker" };
+  }
   // O WhatsApp esconde algumas mensagens dos aparelhos conectados (ex.: contas
   // verificadas como "Facebook"). Só o celular recebe o conteúdo real.
   const isMaskedPlaceholder = Boolean(
@@ -427,8 +431,11 @@ export async function processWebhookEvent(input: {
   // Número pessoal de colaborador falando com o tronco: não vira lead e não é
   // retransmitido. O atendimento acontece exclusivamente no painel.
   if (!parsed.isLid && parsed.phone) {
-    const { handleConsultantInbound } = await import("@/lib/queue/bridge.server");
-    const handled = await handleConsultantInbound({
+    const { handleConsultantInbound, resolveConsultantByPhone } = await import("@/lib/queue/bridge.server");
+    // Identify collaborators immediately, but only the worker sends replies.
+    const handled = ingestOnly
+      ? await resolveConsultantByPhone(companyId, parsed.phone)
+      : await handleConsultantInbound({
       companyId,
       trunkConnectionId: connectionId,
       phone: parsed.phone,
