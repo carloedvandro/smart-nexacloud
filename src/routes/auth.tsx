@@ -34,6 +34,21 @@ export const Route = createFileRoute("/auth")({
   component: AuthPage,
 });
 
+function goAfterLogin(): boolean {
+  try {
+    const target = sessionStorage.getItem("nexa:after-login") ?? localStorage.getItem("nexa:after-login");
+    sessionStorage.removeItem("nexa:after-login");
+    localStorage.removeItem("nexa:after-login");
+    if (target && target.startsWith("/") && !target.startsWith("//") && !target.startsWith("/auth")) {
+      window.location.replace(target);
+      return true;
+    }
+  } catch {
+    /* armazenamento indisponível */
+  }
+  return false;
+}
+
 function AuthPage() {
   const navigate = useNavigate();
   const { session, loading } = useAuth();
@@ -44,7 +59,7 @@ function AuthPage() {
   const [fullName, setFullName] = useState("");
 
   useEffect(() => {
-    if (!loading && session) void navigate({ to: "/dashboard", replace: true });
+    if (!loading && session) if (!goAfterLogin()) void navigate({ to: "/dashboard", replace: true });
   }, [loading, session, navigate]);
 
   useEffect(() => {
@@ -69,7 +84,7 @@ function AuthPage() {
       );
       return;
     }
-    void navigate({ to: "/dashboard", replace: true });
+    if (!goAfterLogin()) void navigate({ to: "/dashboard", replace: true });
   }
 
   async function handleSignUp(event: React.FormEvent) {
@@ -102,7 +117,7 @@ function AuthPage() {
       return;
     }
     if (result.redirected) return;
-    void navigate({ to: "/dashboard", replace: true });
+    if (!goAfterLogin()) void navigate({ to: "/dashboard", replace: true });
   }
 
   return (

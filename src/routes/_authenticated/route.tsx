@@ -17,7 +17,16 @@ function AuthenticatedLayout() {
   const isPlatformAdmin = roles.includes("PLATFORM_ADMIN");
 
   useEffect(() => {
-    if (!loading && !session) void navigate({ to: "/auth", replace: true });
+    if (!loading && !session) {
+      // Guarda o destino (ex.: link do aviso /conversas?c=...) para voltar após o login.
+      try {
+        sessionStorage.setItem("nexa:after-login", window.location.pathname + window.location.search);
+        localStorage.setItem("nexa:after-login", window.location.pathname + window.location.search);
+      } catch {
+        /* armazenamento indisponível */
+      }
+      void navigate({ to: "/auth", replace: true });
+    }
   }, [loading, session, navigate]);
 
   const statusQuery = useQuery({

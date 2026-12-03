@@ -347,6 +347,23 @@ function ConversasPage() {
             onBack={() => void navigate({ to: "/conversas", search: {} })}
             onOpenLead={() => selected.lead && setLeadSheet(selected.lead.id)}
           />
+        ) : selectedId && !isLoading ? (
+          <section className="flex min-h-0 items-center justify-center bg-chat-canvas p-6 lg:rounded-xl lg:border lg:border-chat-line">
+            <div className="max-w-sm rounded-xl bg-card/90 px-8 py-10 text-center shadow-panel">
+              <p className="text-sm font-semibold text-chat-ink">Este atendimento não está mais disponível para você</p>
+              <p className="mt-1 text-xs text-chat-ink-muted">
+                O prazo pode ter acabado ou outro consultor já assumiu o lead.
+              </p>
+              <Button
+                className="mt-4"
+                size="sm"
+                variant="outline"
+                onClick={() => void navigate({ to: "/conversas", search: {} })}
+              >
+                Ver minhas conversas
+              </Button>
+            </div>
+          </section>
         ) : (
           <section className="hidden min-h-0 items-center justify-center rounded-xl border border-chat-line bg-chat-canvas lg:flex">
             <div className="max-w-sm rounded-xl bg-card/90 px-8 py-10 text-center shadow-panel">

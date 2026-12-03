@@ -15,6 +15,32 @@ export function shouldIdleHandoff(
   return age >= IDLE_HANDOFF_MS && age <= MAX_AGE_MS;
 }
 
+type ClaimClient = {
+  from: (table: "conversations") => {
+    update: (v: { status: "WAITING_HUMAN" }) => {
+      eq: (c: "id", v: string) => {
+        eq: (c: "status", v: "AI_ACTIVE") => {
+          is: (c: "assigned_user_id", v: null) => {
+            select: (c: "id") => PromiseLike<{ data: { id: string }[] | null; error: unknown }>;
+          };
+        };
+      };
+    };
+  };
+};
+
+/** Reserva atômica: retorna true só para um único chamador por conversa. */
+export async function claimIdleConversation(client: unknown, conversationId: string): Promise<boolean> {
+  const { data, error } = await (client as ClaimClient)
+    .from("conversations")
+    .update({ status: "WAITING_HUMAN" })
+    .eq("id", conversationId)
+    .eq("status", "AI_ACTIVE")
+    .is("assigned_user_id", null)
+    .select("id");
+  return !error && (data ?? []).length > 0;
+}
+
 /**
  * Conversas com a IA em que o lead parou de responder há mais de 3 minutos
  * são enviadas ao rodízio de consultores (com conversa e lead juntos).
@@ -85,6 +111,10 @@ export async function handoffIdleAiConversations(): Promise<number> {
     if (lastCustomer) prior = prior.gte("ended_at", lastCustomer.created_at);
     const { count } = await prior;
     if ((count ?? 0) > 0) continue;
+    // Dois ciclos do relógio podem rodar ao mesmo tempo: só quem "reservar" a
+    // conversa (AI_ACTIVE → WAITING_HUMAN) faz o repasse. Sem isso, o lead era
+    // oferecido a dois consultores e o primeiro recebia um link já cancelado.
+    if (!(await claimIdleConversation(supabaseAdmin, c.id))) continue;
     if (await handoff(c.company_id, c.id, "lead sem resposta há 3 minutos")) moved++;
   }
   return moved;

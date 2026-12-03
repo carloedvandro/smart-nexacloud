@@ -15,3 +15,30 @@ describe("repasse por inatividade", () => {
     expect(shouldIdleHandoff("customer", ago(10 * 60_000), now)).toBe(false);
   });
 });
+
+import { claimIdleConversation } from "../src/lib/ai/idle-handoff.server";
+
+describe("reserva do repasse por 3 minutos", () => {
+  it("só um de dois ciclos simultâneos repassa a mesma conversa", async () => {
+    let status = "AI_ACTIVE";
+    const client = {
+      from: () => ({
+        update: (v: { status: string }) => ({
+          eq: () => ({
+            eq: (_c: string, expected: string) => ({
+              is: () => ({
+                select: async () => {
+                  if (status !== expected) return { data: [], error: null };
+                  status = v.status;
+                  return { data: [{ id: "c1" }], error: null };
+                },
+              }),
+            }),
+          }),
+        }),
+      }),
+    };
+    const results = await Promise.all([claimIdleConversation(client, "c1"), claimIdleConversation(client, "c1")]);
+    expect(results.filter(Boolean)).toHaveLength(1);
+  });
+});
