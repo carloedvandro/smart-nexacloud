@@ -4,6 +4,7 @@ import { LogOut, Menu, Moon, Sun, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { NexaLogo } from "@/components/nexa/logo";
+import { ConsultantCapacityNotice } from "@/components/nexa/consultant-capacity-notice";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -199,7 +200,10 @@ export function AppShell({
           </div>
         </header>
 
-        <main className="flex-1 px-4 py-6 lg:px-8">{children}</main>
+        <main className="flex-1 px-4 py-6 lg:px-8">
+          {!isAdmin && roles.includes("CONSULTANT") && profile?.company_id ? <ConsultantCapacityNotice userId={profile.id} /> : null}
+          {children}
+        </main>
       </div>
     </div>
   );

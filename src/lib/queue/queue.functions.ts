@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { CAPACITY_STATUSES, DEFAULT_CONSULTANT_CAPACITY, consultantCapacity, resolveConsultantLimit } from "@/lib/queue/consultant-capacity";
 
 export type QueueSettings = {
   distributionMode: "ROUND_ROBIN" | "LEAST_BUSY" | "MANUAL";
@@ -50,7 +51,7 @@ const DEFAULTS: QueueSettings = {
   slaSeconds: 60,
   onlyOnline: true,
   businessHoursEnabled: false,
-  maxConcurrentPerConsultant: 5,
+  maxConcurrentPerConsultant: DEFAULT_CONSULTANT_CAPACITY,
 };
 
 async function currentCompany(context: { supabase: any; userId: string }): Promise<string> {
@@ -145,9 +146,26 @@ export const getQueueOverview = createServerFn({ method: "GET" })
         name: row.full_name ?? row.email ?? "Sem nome",
         availability: row.availability,
         load: load.get(row.id) ?? 0,
-        limit: Math.max(1, Number(row.metadata?.max_concurrent) || settings.maxConcurrentPerConsultant),
+        limit: resolveConsultantLimit(row.metadata?.max_concurrent, settings.maxConcurrentPerConsultant),
       })),
     };
+  });
+
+/** Apenas a carga do próprio usuário; não revela conversas de outros consultores. */
+export const getMyConsultantCapacity = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const companyId = await currentCompany(context);
+    const [profileResult, settingsResult, loadResult] = await Promise.all([
+      context.supabase.from("profiles").select("metadata").eq("id", context.userId).eq("company_id", companyId).single(),
+      context.supabase.from("queue_settings").select("max_concurrent_per_consultant").eq("company_id", companyId).maybeSingle(),
+      context.supabase.from("conversations").select("id", { count: "exact", head: true }).eq("company_id", companyId).eq("assigned_user_id", context.userId).in("status", [...CAPACITY_STATUSES]),
+    ]);
+    const error = profileResult.error ?? settingsResult.error ?? loadResult.error;
+    if (error) throw new Error(error.message);
+    const metadata = profileResult.data?.metadata as Record<string, unknown> | null;
+    const limit = resolveConsultantLimit(metadata?.["max_concurrent"], settingsResult.data?.max_concurrent_per_consultant ?? DEFAULT_CONSULTANT_CAPACITY);
+    return consultantCapacity(loadResult.count ?? 0, limit);
   });
 
 /** Salva a configuração da fila (somente administrador da empresa). */
