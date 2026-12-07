@@ -4,5 +4,5 @@
 - [x] Monitoramento: impedir resposta duplicada para consultores
 - [ ] Monitoramento: recuperar ordem histórica dos contatos (aguarda aprovação do plano)
 - [ ] Monitoramento: entrega parcial de anexos com retomada segura (aguarda aprovação do plano)
-- [ ] Aumentar capacidade da APSP para 50 e verificar no Lovable Cloud
-- [ ] Avisar consultores sobre capacidade e encerramento de conversas
+- [x] Aumentar capacidade da APSP para 50 e verificar no Lovable Cloud
+- [x] Avisar consultores sobre capacidade e encerramento de conversas
