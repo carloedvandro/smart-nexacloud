@@ -33,3 +33,5 @@
 - Immediate webhook ingestion only stores plain text and identifies collaborators; the persistent worker owns collaborator replies and media downloads to avoid duplicate side effects.
 - Run rule tests with the isolated Vitest config rather than the application Vite config so regression tests do not boot server plugins or send real messages.
 - Consultant capacity notices use a self-scoped authenticated count and the same statuses and personal-limit precedence as queue_assign_next, so notices cannot expose other consultants' conversations or disagree with distribution.
+
+- Mensagens que o WhatsApp entrega com atraso (vencidas para a Ana) entram no rodízio se ninguém respondeu, para o lead não ficar parado.

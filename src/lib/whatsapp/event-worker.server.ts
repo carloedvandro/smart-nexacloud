@@ -47,6 +47,7 @@ async function runEvent(event: ClaimedEvent): Promise<boolean> {
   const sentAt = eventTimestampMs(event.payload);
   if (sentAt && Date.now() - sentAt > STALE_EVENT_MS) {
     await finishEvent(event, "evento expirado (mensagem antiga, não reprocessada)");
+    await routeDelayedLead(event);
     return false;
   }
 
@@ -117,4 +118,46 @@ async function retryEvent(event: ClaimedEvent, message: string): Promise<void> {
       ...(event.attempts >= 5 ? { processed_at: new Date().toISOString() } : {}),
     })
     .eq("id", event.id);
+}
+/**
+ * O WhatsApp às vezes entrega de uma vez mensagens de dias atrás (comum em
+ * leads de anúncio, com número oculto). A Ana não responde mensagem vencida,
+ * mas o lead não pode ficar parado em "Aguardando consultor": se ninguém
+ * respondeu e a conversa nunca foi para o rodízio, ela entra no rodízio agora.
+ */
+export function shouldRouteDelayedLead(state: { hasReply: boolean; alreadyRouted: boolean }): boolean {
+  return !state.hasReply && !state.alreadyRouted;
+}
+
+async function routeDelayedLead(event: ClaimedEvent): Promise<void> {
+  try {
+    const key = event.payload["key"] as Record<string, unknown> | undefined;
+    const externalId = typeof key?.["id"] === "string" ? (key["id"] as string) : null;
+    if (!externalId || key?.["fromMe"] === true || !event.company_id) return;
+    const { data: msg } = await supabaseAdmin
+      .from("messages")
+      .select("conversation_id")
+      .eq("company_id", event.company_id)
+      .eq("external_message_id", externalId)
+      .maybeSingle();
+    const conversationId = msg?.conversation_id as string | undefined;
+    if (!conversationId) return;
+    const [{ count: replies }, { count: sessions }] = await Promise.all([
+      supabaseAdmin
+        .from("messages")
+        .select("id", { count: "exact", head: true })
+        .eq("conversation_id", conversationId)
+        .neq("sender_type", "customer"),
+      supabaseAdmin
+        .from("ai_sessions")
+        .select("id", { count: "exact", head: true })
+        .eq("conversation_id", conversationId)
+        .eq("status", "HANDOFF"),
+    ]);
+    if (!shouldRouteDelayedLead({ hasReply: (replies ?? 0) > 0, alreadyRouted: (sessions ?? 0) > 0 })) return;
+    const { handoff } = await import("@/lib/ai/agent.server");
+    await handoff(event.company_id, conversationId, "mensagem entregue com atraso pelo WhatsApp");
+  } catch (error) {
+    console.error("[whatsapp-worker] falha ao encaminhar lead atrasado", error instanceof Error ? error.message : error);
+  }
 }
