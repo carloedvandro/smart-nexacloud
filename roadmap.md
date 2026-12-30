@@ -6,3 +6,4 @@
 - [ ] Monitoramento: entrega parcial de anexos com retomada segura (aguarda aprovação do plano)
 - [x] Aumentar capacidade da APSP para 50 e verificar no Lovable Cloud
 - [x] Avisar consultores sobre capacidade e encerramento de conversas
+- [ ] Reativar Lovable Cloud e verificar login: autorizado por Carlo; tentativa bloqueada, aguarda reposição de créditos Cloud do workspace.
