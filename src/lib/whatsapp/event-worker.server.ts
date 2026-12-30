@@ -129,16 +129,26 @@ export function shouldRouteDelayedLead(state: { hasReply: boolean; alreadyRouted
   return !state.hasReply && !state.alreadyRouted;
 }
 
+/** A MEGA envia a chave dentro de data; payloads antigos podem trazê-la na raiz. */
+export function delayedLeadMessageKey(payload: Record<string, unknown>): { id: string; fromMe: boolean } | null {
+  const data = payload["data"];
+  const body = data && typeof data === "object" ? (data as Record<string, unknown>) : payload;
+  const rawKey = body["key"] ?? payload["key"];
+  if (!rawKey || typeof rawKey !== "object") return null;
+  const key = rawKey as Record<string, unknown>;
+  const id = key["id"];
+  return typeof id === "string" && id ? { id, fromMe: key["fromMe"] === true } : null;
+}
+
 async function routeDelayedLead(event: ClaimedEvent): Promise<void> {
   try {
-    const key = event.payload["key"] as Record<string, unknown> | undefined;
-    const externalId = typeof key?.["id"] === "string" ? (key["id"] as string) : null;
-    if (!externalId || key?.["fromMe"] === true || !event.company_id) return;
+    const key = delayedLeadMessageKey(event.payload);
+    if (!key || key.fromMe || !event.company_id) return;
     const { data: msg } = await supabaseAdmin
       .from("messages")
       .select("conversation_id")
       .eq("company_id", event.company_id)
-      .eq("external_message_id", externalId)
+      .eq("external_message_id", key.id)
       .maybeSingle();
     const conversationId = msg?.conversation_id as string | undefined;
     if (!conversationId) return;
